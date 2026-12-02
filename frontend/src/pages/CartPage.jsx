@@ -88,7 +88,7 @@ export default function CartPage() {
   const [removingItems, setRemovingItems] = useState([]);
   const [statusMessage, setStatusMessage] = useState('');
   const [orderSuccess, setOrderSuccess] = useState(null);
-  const hasAccount = isAuthorized();
+  const [hasAccount, setHasAccount] = useState(() => isAuthorized());
 
   useEffect(() => {
     const refreshCart = async () => {
@@ -102,7 +102,14 @@ export default function CartPage() {
       }
     };
 
-    refreshCart().catch((error) => setStatusMessage(error.message));
+    refreshCart().catch((error) => {
+      if (error.status === 401) {
+        setHasAccount(false);
+        return;
+      }
+
+      setStatusMessage(error.message);
+    });
   }, [hasAccount]);
 
   const subtotal = useMemo(() => cartItems.reduce((sum, item) => sum + priceToNumber(item) * item.quantity, 0), [cartItems]);
@@ -167,8 +174,23 @@ export default function CartPage() {
 
     try {
       const customerName = String(payload.name ?? '').trim() || 'հաճախորդ';
-      const result = hasAccount ? await api.createAccountOrder(payload) : await api.createGuestOrder(payload);
+      let isAccountOrder = hasAccount;
+      let result;
+
       if (hasAccount) {
+        try {
+          result = await api.createAccountOrder(payload);
+        } catch (error) {
+          // Expired session: continue as a guest.
+          if (error.status !== 401) throw error;
+          isAccountOrder = false;
+          setHasAccount(false);
+        }
+      }
+
+      if (!isAccountOrder) result = await api.createGuestOrder(payload);
+
+      if (isAccountOrder) {
         setCartItems(result.cart ?? []);
       } else {
         clearGuestCart();

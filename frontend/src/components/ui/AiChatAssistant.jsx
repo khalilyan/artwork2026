@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { addGuestCartItem, api, isAuthorized } from '../../services/api.js';
+import { addGuestCartItem, addToCartWithGuestFallback, api } from '../../services/api.js';
 import { formatAmdPrice, getPriceAmount } from '../../utils/currency.js';
 import Icon from './Icon.jsx';
 import { showArtworkNotification } from './ToastNotifications.jsx';
@@ -773,11 +773,10 @@ export default function AiChatAssistant() {
 
   const handleAddToCart = async (product) => {
     try {
-      if (isAuthorized()) {
-        await api.addCartItem({ productSlug: product.id, quantity: 1 });
-      } else {
-        addGuestCartItem(product, 1);
-      }
+      await addToCartWithGuestFallback(
+        { productSlug: product.id, quantity: 1 },
+        () => addGuestCartItem(product, 1),
+      );
       showArtworkNotification(`${product.name} ավելացվեց զամբյուղում`);
       addAssistantMessage(`Ավելացրի «${product.name}»-ը զամբյուղում։ Պատվերը ավարտելու համար անցեք զամբյուղ եւ լրացրեք կոնտակտային տվյալները։`);
     } catch (error) {

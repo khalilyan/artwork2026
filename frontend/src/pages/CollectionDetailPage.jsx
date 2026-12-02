@@ -6,7 +6,7 @@ import SeoMeta from '../components/ui/SeoMeta.jsx';
 import { showArtworkNotification } from '../components/ui/ToastNotifications.jsx';
 import ShopCta from '../components/sections/ShopCta.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
-import { addGuestCollectionCartItem, api, isAuthorized } from '../services/api.js';
+import { addGuestCollectionCartItem, addToCartWithGuestFallback, api } from '../services/api.js';
 import { formatAmdPrice, getPriceAmount } from '../utils/currency.js';
 import { fadeUp, staggerGroup, viewportReveal } from '../utils/motion.js';
 import { getProductBadgeLabel } from '../utils/productBadge.js';
@@ -184,11 +184,10 @@ export default function CollectionDetailPage({ collectionSlug }) {
     }
 
     try {
-      if (isAuthorized()) {
-        await api.addCartItem({ collectionSlug: collection.slug, quantity: 1 });
-      } else {
-        addGuestCollectionCartItem(collection, 1);
-      }
+      await addToCartWithGuestFallback(
+        { collectionSlug: collection.slug, quantity: 1 },
+        () => addGuestCollectionCartItem(collection, 1),
+      );
 
       setCartStatus(`${collection.title} ավելացվել է զամբյուղ։`);
       showArtworkNotification(`${collection.title} ավելացվել է զամբյուղ`);

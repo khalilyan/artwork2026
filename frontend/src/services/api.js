@@ -219,8 +219,26 @@ function getGuestId() {
   return guestId;
 }
 
+function isTokenExpired(token) {
+  try {
+    const payload = JSON.parse(window.atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return Boolean(payload.exp) && payload.exp * 1000 < Date.now();
+  } catch {
+    return true;
+  }
+}
+
 export function getAuthToken() {
-  return window.localStorage.getItem(authTokenKey);
+  const token = window.localStorage.getItem(authTokenKey);
+  if (!token) return null;
+
+  if (isTokenExpired(token)) {
+    window.localStorage.removeItem(authTokenKey);
+    window.localStorage.removeItem(authUserKey);
+    return null;
+  }
+
+  return token;
 }
 
 export function getStoredAuthUser() {
@@ -328,6 +346,20 @@ export function addGuestCollectionCartItem(collection, quantity = 1) {
   return nextCart;
 }
 
+// Falls back to the guest cart when the stored session is no longer valid.
+export async function addToCartWithGuestFallback(accountPayload, addToGuestCart) {
+  if (isAuthorized()) {
+    try {
+      await cartRequest(() => apiRequest('/account/cart', { method: 'POST', body: JSON.stringify(accountPayload) }));
+      return;
+    } catch (error) {
+      if (error.status !== 401) throw error;
+    }
+  }
+
+  addToGuestCart();
+}
+
 async function cartRequest(request) {
   const data = await request();
   window.dispatchEvent(new Event('artwork-cart-change'));
@@ -377,6 +409,10 @@ async function apiRequest(path, options = {}) {
         const nonJsonError = new Error('Unexpected API response format.');
         nonJsonError.status = response.status;
         throw nonJsonError;
+      }
+
+      if (response.status === 401 && includeAuth && token) {
+        clearAuthSession();
       }
 
       const canRetryOn404 = response.status === 404 && index < baseCandidates.length - 1;

@@ -5,7 +5,7 @@ import DirectCheckoutModal from '../components/ui/DirectCheckoutModal.jsx';
 import SeoMeta from '../components/ui/SeoMeta.jsx';
 import { showArtworkNotification } from '../components/ui/ToastNotifications.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
-import { addGuestCartItem, api, isAuthorized } from '../services/api.js';
+import { addGuestCartItem, addToCartWithGuestFallback, api, isAuthorized } from '../services/api.js';
 import { formatAmdPriceByUnit, formatCatalogProductPrice, getPriceAmount } from '../utils/currency.js';
 import { compressImageFiles } from '../utils/imageUpload.js';
 import { getProductBadgeLabel } from '../utils/productBadge.js';
@@ -692,11 +692,10 @@ export default function ProductDetailsPage({ roomSlug, furnitureSlug, productId 
 
   const addToCart = async () => {
     try {
-      if (isAuthorized()) {
-        await api.addCartItem({ productSlug: product.id, quantity: 1 });
-      } else {
-        addGuestCartItem(product, 1);
-      }
+      await addToCartWithGuestFallback(
+        { productSlug: product.id, quantity: 1 },
+        () => addGuestCartItem(product, 1),
+      );
       setIsAdded(true);
       showArtworkNotification(`${product.name} ավելացվեց զամբյուղում`);
       window.setTimeout(() => setIsAdded(false), 1800);
@@ -708,20 +707,24 @@ export default function ProductDetailsPage({ roomSlug, furnitureSlug, productId 
 
   const toggleSavedProduct = async () => {
     if (!isAuthorized()) {
-      window.location.href = `/auth?redirect=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`;
+      window.location.href = `/auth?mode=signup&redirect=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`;
       return;
     }
 
-    if (isSaved) {
-      await api.removeSavedItem(product.id);
-      setIsSaved(false);
-      showArtworkNotification(`${product.name} հեռացվեց պահպանվածներից`);
-      return;
-    }
+    try {
+      if (isSaved) {
+        await api.removeSavedItem(product.id);
+        setIsSaved(false);
+        showArtworkNotification(`${product.name} հեռացվեց պահպանվածներից`);
+        return;
+      }
 
-    await api.addSavedItem({ productSlug: product.id });
-    setIsSaved(true);
-    showArtworkNotification(`${product.name} ավելացվեց պահպանվածներում`);
+      await api.addSavedItem({ productSlug: product.id });
+      setIsSaved(true);
+      showArtworkNotification(`${product.name} ավելացվեց պահպանվածներում`);
+    } catch (error) {
+      showArtworkNotification(error.message, 'error');
+    }
   };
 
   const submitReview = async (event) => {
